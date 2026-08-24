@@ -1,0 +1,10 @@
+{
+  "name": "TEMPLATE College Name",
+  "slug": "template",
+  "domain": "example.edu",
+  "baseUrl": "https://example.edu",
+  "toolingRepo": "audit-example.edu",
+  "resultsRepo": "template-audit",
+  "siteName": "TEMPLATE College Name",
+  "canonicalSiteUrl": "https://thirstyhead.com/template-audit/"
+}
