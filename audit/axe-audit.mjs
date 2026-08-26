@@ -38,7 +38,26 @@ async function auditPage(browser, url) {
   });
   const page = await context.newPage();
   try {
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    const status = response ? response.status() : null;
+    // Non-2xx responses (403 WAF block, 404, 5xx) are NOT the real page content.
+    // Auditing them would report axe findings on an error/WAF page and count the
+    // page as "audited." Record the status and skip analysis so the site builder
+    // can surface it as a caveat instead of silently miscounting it.
+    if (status != null && (status < 200 || status >= 400)) {
+      return {
+        url,
+        status,
+        title: null,
+        finalUrl: page.url(),
+        slug: slugFor(url),
+        blocked: true,
+        error: `HTTP ${status}`,
+        violations: [],
+        violationTotal: 0,
+        incomplete: [],
+      };
+    }
     // Give lazy hydration / SPAs a beat before analyzing (SPA false-negative guard)
     await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(1500);
@@ -85,6 +104,11 @@ function printSummary(pages) {
   const allRules = new Map();
   for (const p of pages) {
     console.log(`\n## ${p.url}${p.title ? ` — "${p.title}"` : ''}`);
+    if (p.blocked || p.error) {
+      if (p.blocked) console.log(`  SKIP — not audited (HTTP ${p.status})`);
+      else console.log(`  SKIP — not audited (load failed: ${String(p.error).slice(0, 80)})`);
+      continue;
+    }
     if (p.violations.length === 0) {
       console.log('  No axe violations found.');
       continue;
@@ -141,7 +165,17 @@ for (const url of targetUrls) {
   try {
     pages.push(await auditPage(browser, url));
   } catch (e) {
-    pages.push({ url, error: String(e) });
+    pages.push({
+      url,
+      status: null,
+      title: null,
+      finalUrl: url,
+      slug: slugFor(url),
+      error: String(e),
+      violations: [],
+      violationTotal: 0,
+      incomplete: [],
+    });
     console.error(`  FAILED: ${e}`);
   }
 }
